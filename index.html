@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>2D RPG – Terraria‑like (Canvas)</title>
+  <style>
+    html, body { height: 100%; margin: 0; background:#0a0a0a; overflow: hidden; }
+    #ui { position: fixed; left: 12px; top: 10px; color: #fff; font-family: system-ui, Arial, sans-serif; 
+          text-shadow: 0 1px 2px rgba(0,0,0,.6); z-index: 10; }
+    #ui .row { margin-bottom: 6px; display:flex; align-items:center; gap:6px; }
+    .bar { width: 240px; height: 12px; background: rgba(255,255,255,.15); border-radius: 6px; overflow: hidden; }
+    .bar > span { display: block; height: 100%; background: linear-gradient(#ff4d4d,#cc1414); }
+    .counter-icon{ width:18px; height:18px; display:inline-block; }
+    #ui .row { margin-bottom: 6px; }
+    .bar { width: 240px; height: 12px; background: rgba(255,255,255,.15); border-radius: 6px; overflow: hidden; }
+    .bar > span { display: block; height: 100%; background: linear-gradient(#ff4d4d,#cc1414); }
+    #help { position: fixed; right: 12px; top: 10px; color: #fff; font-family: system-ui, Arial, sans-serif; max-width: 360px; font-size: 14px; opacity: .9; }
+    #help kbd { background: rgba(255,255,255,.12); padding: 2px 6px; border-radius: 4px; }
+    #canvas { display: block; width: 100vw; height: 100vh; }
+    /* Death screen overlay */
+    #deathScreen{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:9999;pointer-events:auto;} 
+    #deathScreen.show{display:flex;}
+    .death-wrap{position:relative;width:min(680px,90vw);padding:28px 24px 22px;background:linear-gradient(180deg,#0b0b0be6,#151515e6);border:1px solid rgba(255,255,255,.1);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.5);color:#fff;font-family:system-ui, Arial, sans-serif;text-align:center;overflow:hidden}
+    .sun{position:absolute;inset:auto;left:50%;top:0;transform:translateX(-50%);width:280px;height:280px;background:radial-gradient(circle at 50% 50%, #ff4d4d, #b90000 70%);opacity:.18;border-radius:50%;filter:blur(2px)}
+    .bamboo{position:absolute;top:0;bottom:0;width:6px;background:linear-gradient(#254d2c,#1f3f25);box-shadow:0 0 0 1px rgba(0,0,0,.2) inset}
+    .bamboo.left{left:18px}.bamboo.right{right:18px}
+    .title{font-weight:800;font-size:28px;letter-spacing:.06em;margin-top:6px}
+    .subtitle{opacity:.9;margin:8px 0 16px}
+    .motive{font-style:italic;opacity:.92;margin:0 0 18px}
+    .btn{display:inline-block;margin-top:6px;padding:10px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:#b92c2c;color:#fff;font-weight:600;text-decoration:none;cursor:pointer}
+    .btn:hover{filter:brightness(1.1)}
+    .sun,.bamboo{pointer-events:none}
+    .score{font-weight:800;font-size:32px;letter-spacing:.04em;margin:8px 0 10px}
+      .start-title{font-family:system-ui, Arial, sans-serif;font-weight:900;font-size:54px;letter-spacing:.04em;display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0 8px}
+    .start-title .zomb{color:#2ecc71;text-shadow:0 2px 6px rgba(46,204,113,.25)}
+    .start-title .amp{color:#fff;opacity:.9}
+    .start-title .break{color:#8e5a2b;text-shadow:0 2px 6px rgba(142,90,43,.25)}
+    #startScreen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:10000;background:linear-gradient(180deg,#0b0b0be6,#151515f0);backdrop-filter:saturate(120%) blur(2px);color:#fff}
+    .start-wrap{position:relative;width:min(720px,92vw);padding:28px 24px;border-radius:18px;border:1px solid rgba(255,255,255,.12);background:linear-gradient(180deg,#0b0b0bea,#121212f0);box-shadow:0 10px 30px rgba(0,0,0,.6);text-align:center;overflow:hidden}
+    .start-wrap .sun{position:absolute;left:50%;top:-40px;transform:translateX(-50%);width:320px;height:320px;background:radial-gradient(circle at 50% 50%, #ff4d4d, #b90000 70%);opacity:.18;border-radius:50%;filter:blur(3px)}
+    .start-wrap .bamboo{position:absolute;top:0;bottom:0;width:6px;background:linear-gradient(#254d2c,#1f3f25)}
+    .start-wrap .bamboo.left{left:18px}.start-wrap .bamboo.right{right:18px}
+    .start-desc{opacity:.95;margin:6px 0 18px;white-space:pre-line}
+    .start-credits{opacity:.85;margin:20px 0 6px}
+    .btn-start{display:inline-block;margin-top:10px;padding:12px 20px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:#d83434;color:#fff;font-weight:800;letter-spacing:.02em;cursor:pointer}
+    .btn-start:hover{filter:brightness(1.08)}
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+  <div id="ui">
+    <div class="row">Zivoty: <div class="bar"><span id="hpFill" style="width:100%"></span></div></div>
+    <div class="row"><span class="counter-icon" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="18" height="18" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M24 6h16v6H24zM32 12a22 22 0 1 0 22 22A22 22 0 0 0 32 12zm0 6a16 16 0 1 1-16 16A16 16 0 0 1 32 18zm-2 4h4v12l10 6-2 3-12-7z"/></svg>
+    </span><span id="aliveSec">0</span></div>
+    <div class="row">Tichoslapci: <span id="zCount">0</span></div>
+    <div class="row"><span class="counter-icon" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="18" height="18" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M32 6a10 10 0 0 0-10 10v4H12a6 6 0 0 0-6 6v22a6 6 0 0 0 6 6h40a6 6 0 0 0 6-6V26a6 6 0 0 0-6-6H42v-4A10 10 0 0 0 32 6zm-6 14v-4a6 6 0 1 1 12 0v4H26zM18 34h8v8h-8v-8z"/></svg>
+    </span><span>Kill counter:</span> <span id="killCount">0</span></div>
+    <div class="row"><span class="counter-icon" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="18" height="18" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M32 6c-3 6-9 9-14 9-3 0-6-1-9-3 2 7 6 11 11 13-8 3-13 9-14 17 5-3 10-5 15-5 7 0 13 3 18 9 3-7 8-11 14-13-6-2-10-6-12-12 2 0 4 1 6 1 3 0 6-1 9-3-2 6-5 10-9 12 6 3 10 8 12 14-6-4-12-6-19-6-8 0-15 3-20 9-2-8-7-13-14-16 5-2 9-5 12-10-5-1-9-4-12-9 3 2 6 3 9 3 6 0 11-3 15-10z"/></svg>
+    </span><span id="treeCount">0</span></div>
+  </div>
+  <div id="help">
+    <div><strong>Ovládání</strong></div>
+    <div><kbd>A</kbd>/<kbd>D</kbd> – pohyb, <kbd>W</kbd> nebo <kbd>Space</kbd> – skok</div>
+    <div><kbd>J</kbd> nebo levé tlačítko myši – útok katanou</div>
+    <div>Stromy lze pokácet útokem. Zombie se objevují více v noci.</div>
+  </div>
+  <div id="startScreen">
+    <div class="start-wrap">
+      <div class="sun"></div>
+      <div class="bamboo left"></div>
+      <div class="bamboo right"></div>
+      <div class="start-title"><span class="zomb">Zomb</span><span class="amp">&</span><span class="break">Break</span></div>
+      <div class="start-desc">Bodování funguje takto, 2 body za kill, 3 body za strom, a 2 body za každých 10 sekund naživu
+
+Creators: Adalju, Tady_Brůha.</div>
+      <button id="startBtn" type="button" class="btn-start">Start</button>
+    </div>
+  </div>
+
+  <div id="deathScreen">
+    <div class="death-wrap">
+      <div class="sun"></div>
+      <div class="bamboo left"></div>
+      <div class="bamboo right"></div>
+      <div class="title">Zemřel jsi</div>
+      <div class="subtitle">Tvůj duch se vrátí k cestě bojovníka…</div>
+      <p class="motive">„Když meč padne, zvedni se a uč se lépe mířit.“</p>
+      <div class="score">Skóre: <span id="finalScore">0</span></div>
+      <div id="deathKills" style="display:flex;align-items:center;gap:8px;justify-content:center;margin:4px 0 6px;opacity:.95">
+        <svg viewBox="0 0 64 64" width="22" height="22" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M32 6a10 10 0 0 0-10 10v4H12a6 6 0 0 0-6 6v22a6 6 0 0 0 6 6h40a6 6 0 0 0 6-6V26a6 6 0 0 0-6-6H42v-4A10 10 0 0 0 32 6zm-6 14v-4a6 6 0 1 1 12 0v4H26zM18 34h8v8h-8v-8z"/></svg>
+        <span>Killů:</span> <span id="killsFinal">0</span>
+      </div>
+      <div id="deathTrees" style="display:flex;align-items:center;gap:8px;justify-content:center;margin:4px 0 12px;opacity:.95">
+        <svg viewBox="0 0 64 64" width="22" height="22" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M32 6c-3 6-9 9-14 9-3 0-6-1-9-3 2 7 6 11 11 13-8 3-13 9-14 17 5-3 10-5 15-5 7 0 13 3 18 9 3-7 8-11 14-13-6-2-10-6-12-12 2 0 4 1 6 1 3 0 6-1 9-3-2 6-5 10-9 12 6 3 10 8 12 14-6-4-12-6-19-6-8 0-15 3-20 9-2-8-7-13-14-16 5-2 9-5 12-10-5-1-9-4-12-9 3 2 6 3 9 3 6 0 11-3 15-10z"/></svg>
+        <span id="treesFinal">0</span>
+      </div>
+      <div id="deathTime" style="display:flex;align-items:center;gap:8px;justify-content:center;margin:4px 0 12px;opacity:.95">
+        <svg viewBox="0 0 64 64" width="22" height="22" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M24 6h16v6H24zM32 12a22 22 0 1 0 22 22A22 22 0 0 0 32 12zm0 6a16 16 0 1 1-16 16A16 16 0 0 1 32 18zm-2 4h4v12l10 6-2 3-12-7z"/></svg>
+        <span id="aliveFinal">0</span>
+      </div>
+      <button id="respawnBtn" type="button" class="btn">Respawn</button>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    // ====== Plátno a kontext ======
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    console.log('[INIT] Canvas context acquired');
+    function resize() { canvas.width = innerWidth; canvas.height = innerHeight; console.log('[resize]', {w:canvas.width, h:canvas.height}); }
+    addEventListener('resize', resize); resize();
+
+    // ====== Uživatelské rozhraní ======
+    const hpFill = document.getElementById('hpFill');
+    const aliveEl = document.getElementById('aliveSec');
+    const zCount = document.getElementById('zCount');
+    const killCountEl = document.getElementById('killCount');
+    const treeCountEl = document.getElementById('treeCount');
+    const deathScreen = document.getElementById('deathScreen');
+    const respawnBtn = document.getElementById('respawnBtn');
+    const startScreen = document.getElementById('startScreen');
+    const startBtn = document.getElementById('startBtn');
+
+    // ====== Pomocné funkce ======
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const ease = t => t*t*(3-2*t); // smoothstep
+
+    // Jednoduchý 1D hladký noise pro terén
+    function makeNoise(seed=1) {
+      function rnd(i){
+        // malý LCG
+        let x = (i*1664525 + 1013904223 + seed*9973) >>> 0;
+        return (x % 10000) / 10000; // [0,1)
+      }
+      return function noise(x) {
+        const xi = Math.floor(x); const xf = x - xi;
+        const a = rnd(xi), b = rnd(xi+1);
+        return lerp(a, b, ease(xf));
+      }
+    }
+    const noise = makeNoise(42);
+    console.log('[INIT] Noise initialized with seed', 42);
+
+    // ====== Svět a fyzika ======
+    const GRAV = 1800; // px/s^2
+    const FRICTION_GROUND = 0.86;
+    const WORLD = {
+      width: 8000,
+      base: y => 500 + 80*Math.sin(y*0.0008), // jen pro světlo
+    };
+    console.log('[INIT] World size', WORLD.width);
+
+    // Vygenerujeme 1D výšku terénu funkcí groundY(x)
+    function groundY(x){
+      const nx = x * 0.0025; // škála
+      const h = noise(nx)*80 + noise(nx*0.5)*40 + noise(nx*0.25)*20; // více oktáv
+      const base = canvas.height*0.75; // průměrná výška terénu ve viewportu
+      return base - h;
+    }
+
+    // Kamera
+    const camera = { x: 0, y: 0, lerp: 0.15 };
+
+    // ====== Herní stav ======
+    const GAME = { over:false, started:false };
+    let KILLS = 0;
+    let SURVIVE_TIME = 0;
+    let TREES_HARVESTED = 0;
+
+    // ====== Entity systém ======
+    let ENTITIES = [];
+    let TREES = [];
+
+    class Entity {
+      constructor(x,y,w,h){ this.x=x; this.y=y; this.vx=0; this.vy=0; this.w=w; this.h=h; this.dead=false; }
+      get cx(){ return this.x + this.w/2; }
+      get cy(){ return this.y + this.h/2; }
+      intersects(other){ return !(this.x+this.w < other.x || this.x > other.x+other.w || this.y+this.h < other.y || this.y > other.y+other.h); }
+      update(dt){}
+      draw(ctx){}
+    }
+
+    // ====== Hráč ======
+    class Player extends Entity{
+      constructor(){
+        super(200, 0, 28, 46);
+        this.onGround=false; this.face=1; this.hp=100; this.maxHp=100; this.attackCooldown=0;
+        this.attackAnim = 0; // 0..1 – průběh animace seku katanou
+      }
+      update(dt){
+        // Vstupy
+        const speed = 260;
+        if(keys['a']) this.vx = lerp(this.vx, -speed, 0.4);
+        else if(keys['d']) this.vx = lerp(this.vx, speed, 0.4);
+        else this.vx *= this.onGround? FRICTION_GROUND: 0.99;
+        if (Math.abs(this.vx) < 0.01) this.vx = 0;
+        if(keys['a']) this.face = -1; if(keys['d']) this.face = 1;
+        if((keys['w']||keys[' ']) && this.onGround){ this.vy = -620; this.onGround=false; console.log('[Player] jump'); }
+
+        // Fyzika
+        this.vy += GRAV*dt;
+        this.x += this.vx*dt;
+        this.y += this.vy*dt;
+
+        // Kolize se zemí (vzorek pod oběma nohama)
+        const gy = groundY(this.x+this.w*0.5) - this.h;
+        if (this.y > gy){ this.y = gy; this.vy = 0; this.onGround = true; }
+        else this.onGround = false;
+
+        // Omezení světem
+        this.x = clamp(this.x, 0, WORLD.width - this.w);
+
+        // Útok
+        if(this.attackCooldown>0) this.attackCooldown -= dt;
+        if(this.attackAnim>0) this.attackAnim = Math.max(0, this.attackAnim - dt/0.25);
+      }
+      tryAttack(){
+        if(GAME.over || !GAME.started) return;
+        if(this.attackCooldown>0) return;
+        this.attackCooldown = 0.35; // sekání
+        this.attackAnim = 1; // spustit animaci katanou
+        const hitW = 44; const hitH = 38;
+        const hx = this.face>0 ? this.x+this.w : this.x - hitW;
+        const hy = this.y + this.h - hitH - 6;
+        const hit = {x:hx, y:hy, w:hitW, h:hitH};
+        console.log('[Player] attack', {hx, hy, face:this.face});
+        // Zásah nepřátel – 50% maximálního HP
+        for(const e of ENTITIES){
+          if(e instanceof Zombie && !e.dead && rectsIntersect(hit,e)){
+            const dmg = Math.ceil(e.maxHp * 0.5);
+            console.log('[Combat] hit zombie 50% HP', {dmg});
+            e.takeDamage(dmg, this.face);
+          }
+        }
+        // Zásah stromu
+        for(const t of TREES){
+          if(!t.dead && rectsIntersect(hit,t.getTrunkHitbox())){
+            console.log('[Tree] chopped', {tx:t.x|0});
+            t.takeDamage(34);
+          }
+        }
+        // stopa seku
+        slashes.push({x: hx, y: hy, w: hitW, h: hitH, t: 0.12});
+      }
+      draw(ctx){
+        // Samurai pixel‑art silueta
+        drawSamurai(ctx, this.x|0, this.y|0, this.w|0, this.h|0, this.face, this.attackAnim);
+      }
+    }
+
+    function rectsIntersect(a,b){
+      return !(a.x+a.w<b.x || a.x>b.x+b.w || a.y+a.h<b.y || a.y>b.y+b.h);
+    }
+
+    // ====== Strom ======
+    class Tree {
+      constructor(x){ this.x=x; this.h= lerp(80, 140, Math.random()); this.w=18; this.hp=100; this.dead=false; this.fall=0; }
+      baseY(){ return groundY(this.x)+1; }
+      update(dt){
+        if(this.dead && this.fall<1){ this.fall = clamp(this.fall + dt*0.5, 0, 1); }
+      }
+      draw(ctx){
+        const y = this.baseY();
+        ctx.save();
+        // naklonění při pádu
+        if(this.fall>0){ ctx.translate(this.x, y); ctx.rotate(-Math.PI*0.5*ease(this.fall)); ctx.translate(-this.x, -y); }
+        // kmen
+        ctx.fillStyle = '#7a4b27';
+        ctx.fillRect(this.x- this.w/2, y - this.h, this.w, this.h);
+        // koruna
+        ctx.fillStyle = '#2e7d32';
+        for(let i=0;i<3;i++){
+          ctx.beginPath(); ctx.ellipse(this.x, y - this.h + 20 + i*20, 36+i*10, 22+i*8, 0, 0, Math.PI*2); ctx.fill();
+        }
+        ctx.restore();
+      }
+      getTrunkHitbox(){
+        const y = this.baseY();
+        return { x: this.x-this.w/2, y: y-this.h, w: this.w, h: this.h };
+      }
+      takeDamage(dmg){ this.hp -= dmg; console.log('[Tree] damage', {dmg, hp:this.hp}); if(this.hp<=0 && !this.dead){ this.dead = true; TREES_HARVESTED++; treeCountEl.textContent = String(TREES_HARVESTED); } }
+    }
+
+    // ====== Zombie ======
+    class Zombie extends Entity{
+      constructor(x){
+        super(x, 0, 26, 42);
+        const skins = ['#9adf7c','#8fd576','#7fc868','#a6e089'];
+        this.skin = skins[(Math.random()*skins.length)|0];
+        this.pants = '#2b64d6'; this.pantsDark = '#214fa9'; this.shoes = '#2a2a2a'; this.shirt = '#49684a';
+        this.onGround=false; this.maxHp=60; this.hp=this.maxHp; this.face= -1; this.atkTimer=0;
+      }
+      update(dt){
+        const dir = Math.sign(player.cx - this.cx);
+        this.face = dir===0?this.face:dir;
+        const speed = 120; this.vx = lerp(this.vx, dir*speed, 0.12);
+        this.vy += GRAV*dt; this.x += this.vx*dt; this.y += this.vy*dt;
+        const gy = groundY(this.x+this.w*0.5) - this.h;
+        if(this.y > gy){ this.y = gy; this.vy=0; this.onGround=true; } else this.onGround=false;
+        if(!player.dead && this.intersects(player)){
+          this.atkTimer -= dt; if(this.atkTimer<=0){ this.atkTimer=0.6; player.hp = Math.max(0, player.hp-8); console.log('[Combat] zombie hits player', {playerHp:player.hp}); knockback(player, this.face, 180); }
+        }
+        this.x = clamp(this.x, 0, WORLD.width - this.w);
+      }
+      takeDamage(dmg, dir){ this.hp = Math.max(0, this.hp - dmg); console.log('[Combat] zombie takes damage', {dmg, hp:this.hp}); knockback(this, dir, 280); if(this.hp<=0 && !this.dead){ this.dead=true; KILLS++; killCountEl.textContent = String(KILLS); } }
+      draw(ctx){
+        const x = this.x|0, y = this.y|0, w = this.w|0, h = this.h|0;
+        const headH = 14, torsoH = 16, legH = h - headH - torsoH;
+        // Nohy
+        ctx.fillStyle = this.pants; const legW = Math.floor(w/2) - 1;
+        ctx.fillRect(x, y + h - legH, legW, legH);
+        ctx.fillRect(x + w - legW, y + h - legH, legW, legH);
+        ctx.fillStyle = this.pantsDark;
+        for(let i=0;i<3;i++){ const yy=(y+h-legH)+3+i*5; ctx.fillRect(x+2,yy,legW-4,2); ctx.fillRect(x+w-legW+2,yy+1,legW-4,2); }
+        // boty
+        ctx.fillStyle = this.shoes; ctx.fillRect(x-1, y+h-3, legW+2, 3); ctx.fillRect(x+w-legW-1, y+h-3, legW+2, 3);
+        // Torso a hlava
+        ctx.fillStyle = this.shirt; ctx.fillRect(x, y+headH, w, torsoH);
+        ctx.fillStyle = this.skin; ctx.fillRect(x, y, w, headH);
+        ctx.fillStyle = '#2a3a2a'; ctx.fillRect(x+2, y+headH-3, w-4, 2);
+        ctx.fillStyle = '#102215'; const ex = (this.face>0? x + w - 7 : x + 2); ctx.fillRect(ex, y + 4, 5, 5);
+        // HP bar nad hlavou
+        const perc = this.hp/this.maxHp; const barW = w+6; const bx = x-3; const by = y-6;
+        ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(bx, by, barW, 4);
+        ctx.fillStyle = perc>0.6? '#2ecc71' : (perc>0.3? '#f39c12' : '#e74c3c');
+        ctx.fillRect(bx, by, Math.round(barW*perc), 4);
+      }
+    }
+
+    // ====== Knockback (BUGFIX: správná deklarace funkce) ======
+    function knockback(e, dir, power) {
+      console.log('[Knockback]', {dir, power, before:{vx:e.vx, vy:e.vy}});
+      e.vx += dir * power; e.vy = -200;
+      console.log('[Knockback] after', {vx:e.vx, vy:e.vy});
+    }
+
+    // ====== Mraky ======
+    const CLOUDS = [];
+    class Cloud{ constructor(x,y,scale,speed){ this.x=x; this.y=y; this.scale=scale; this.speed=speed; }
+      update(dt){ this.x -= this.speed*dt; }
+      draw(ctx){
+        const s=this.scale; ctx.save(); ctx.translate(this.x-camera.x*0.6, this.y); ctx.scale(s,s);
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        blob(0,0,22,12); blob(16,-5,18,10); blob(-18,-4,16,10); blob(-4,-8,14,8);
+        ctx.restore();
+        function blob(cx,cy,rx,ry){ ctx.beginPath(); ctx.ellipse(cx,cy,rx,ry,0,0,Math.PI*2); ctx.fill(); }
+      }
+    }
+    function updateClouds(dt){
+      // spawn plynule, více ve dne
+      if(Math.random()< (0.25)*dt && CLOUDS.length<14){
+        const y = 40 + Math.random()* (canvas.height*0.35);
+        const scale = 0.6 + Math.random()*0.9; const speed = 15 + Math.random()*30;
+        CLOUDS.push(new Cloud(camera.x + canvas.width + 80, y, scale, speed));
+      }
+      for(let i=CLOUDS.length-1;i>=0;i--){ const c=CLOUDS[i]; c.update(dt); if(c.x < camera.x-120) CLOUDS.splice(i,1); }
+    }
+    function drawClouds(){ for(const c of CLOUDS) c.draw(ctx); }
+
+    // ====== Svět: stromy a spawn zombíků ======
+    function generateTrees(){
+      TREES = [];
+      const step = 240; // průměrné rozestupy
+      for(let x=120; x<WORLD.width-100; x += step + Math.random()*120){
+        TREES.push(new Tree(x));
+      }
+      console.log('[INIT] Trees generated', TREES.length);
+    }
+
+    // Zombie spawner: více v noci
+    const ZOMBIES = [];
+    function spawnZombieNear(x){
+      const z = new Zombie(clamp(x + (Math.random()<0.5?-1:1)*(260+Math.random()*240), 20, WORLD.width-40));
+      // nastav počáteční y na zem
+      z.y = groundY(z.x) - z.h;
+      ZOMBIES.push(z); ENTITIES.push(z);
+      console.log('[Spawn] zombie @', {req:x|0, actual:z.x|0});
+    }
+
+    // ====== Hráč a herní stav ======
+    const player = new Player(); ENTITIES.push(player);
+    function placePlayerOnGround(){ player.y = groundY(player.x) - player.h; console.log('[INIT] Player placed', {x:player.x|0, y:player.y|0}); }
+
+    // vizuální efekt řezu mečem
+    const slashes = [];
+
+    // ====== Vstupy ======
+    const keys = {};
+    addEventListener('keydown', (e)=>{ keys[e.key.toLowerCase()] = true; if(e.key==='j') player.tryAttack(); console.log('[keydown]', e.key); });
+    addEventListener('keyup', (e)=>{ keys[e.key.toLowerCase()] = false; console.log('[keyup]', e.key); });
+    addEventListener('mousedown', ()=> { console.log('[mousedown] attack'); player.tryAttack(); });
+
+    // ====== Den/Noc cyklus ======
+    // 1 den = 4 min (240 s)
+    const DAY_LENGTH = 240;
+    let worldTime = 0; // sekundy
+    function timeOfDay(){ return (worldTime % DAY_LENGTH) / DAY_LENGTH; } // 0..1
+
+    // Zatemnění noci: 0 ve dne, do 0.6 v noci
+    function nightStrength(t){
+      // Synchronizace se Sluncem: e=1 (poledne), e=0 (svítání/soumrak), e=-1 (půlnoc)
+      const e = Math.cos(2*Math.PI*(t - 0.25));
+      const darkness = Math.max(0, -e); // 0 ve dne, 1 o půlnoci
+      return 0.7 * darkness; // max zatemnění 0.7
+    }
+
+    // ====== Hlavní smyčka ======
+    let last=performance.now();
+    function loop(ts){
+      const dt = Math.min(0.033, (ts-last)/1000); last = ts;
+      update(dt); render();
+      requestAnimationFrame(loop);
+    }
+
+    function update(dt){
+      if(!GAME.started){ return; }
+      if(GAME.over){ updateClouds(dt); return; }
+      worldTime += dt; SURVIVE_TIME += dt;
+
+      // Spawn zombíků – podle denní doby
+      const t = timeOfDay();
+      const baseRate = lerp(0.1, 1.6, nightStrength(t));
+      if(Math.random() < baseRate*dt && ZOMBIES.length < 24){ spawnZombieNear(player.x + (Math.random()<0.5?-1:1)*500); }
+
+      // Update mraků
+      updateClouds(dt);
+
+      // Update stromů
+      for(const tr of TREES) tr.update(dt);
+
+      // Update entit
+      for(const e of ENTITIES) e.update?.(dt);
+
+      // Úklid mrtvých
+      for(let i=ENTITIES.length-1;i>=0;i--){ if(ENTITIES[i].dead) ENTITIES.splice(i,1); }
+      for(let i=ZOMBIES.length-1;i>=0;i--){ if(ZOMBIES[i].dead) ZOMBIES.splice(i,1); }
+      for(let i=TREES.length-1;i>=0;i--){ if(TREES[i].dead && TREES[i].fall>=1){ TREES.splice(i,1); } }
+
+      // Kamera sleduje hráče
+      camera.x = lerp(camera.x, clamp(player.x - canvas.width/2, 0, WORLD.width - canvas.width), camera.lerp);
+      camera.y = 0;
+
+      // UI
+      const hpPerc = (player.hp/player.maxHp)*100; hpFill.style.width = hpPerc+"%";
+      aliveEl.textContent = String(Math.floor(SURVIVE_TIME));
+      zCount.textContent = ZOMBIES.length.toString();
+
+      // smrt hráče
+      if(!GAME.over && player.hp<=0){ triggerDeath(); }
+
+      // efekty seku
+      for(let i=slashes.length-1;i>=0;i--){ slashes[i].t -= dt; if(slashes[i].t<=0) slashes.splice(i,1); }
+    }
+
+    function render(){
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0,0,w,h);
+
+      // Obloha – gradient podle denní doby
+      const t = timeOfDay();
+      const skyTop = lerpColor('#2a5bd9','#040a1a', nightStrength(t));
+      const skyBottom = lerpColor('#87ceeb','#0a1428', nightStrength(t));
+      const g = ctx.createLinearGradient(0,0,0,h);
+      g.addColorStop(0, skyTop); g.addColorStop(1, skyBottom); ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+
+      // Slunce/Měsíc
+      drawSunMoon();
+
+      // Mraky (za terénem)
+      drawClouds();
+
+      // Země – pás terénu + tráva
+      drawTerrain();
+
+      // Stromy – kreslíme ve světových souřadnicích, proto posun kamery
+      ctx.save();
+      ctx.translate(-camera.x, -camera.y);
+      {
+        const vx0 = camera.x-60, vx1 = camera.x + w + 60;
+        for(const tr of TREES){ if(tr.x>vx0 && tr.x<vx1) tr.draw(ctx); }
+      }
+      ctx.restore();
+
+      // Entity
+      ctx.save(); ctx.translate(-camera.x, -camera.y);
+      for(const e of ENTITIES){ e.draw(ctx); }
+
+      // Hitboxy útoku – efekt
+      for(const s of slashes){ ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.strokeRect((s.x-camera.x)|0, (s.y-camera.y)|0, s.w|0, s.h|0); }
+      ctx.restore();
+
+      // Noční zatemnění
+      const night = nightStrength(t);
+      if(night>0){ ctx.fillStyle = `rgba(0,0,20,${night})`; ctx.fillRect(0,0,w,h); }
+
+      // Vinětace pro atmosféru
+      vignette();
+    }
+
+    function drawTerrain(){
+      const w = canvas.width, h = canvas.height;
+      const step = 8; // vzorkování
+      ctx.save(); ctx.translate(-camera.x, 0);
+      ctx.beginPath();
+      ctx.moveTo(camera.x-20, h);
+      for(let x=camera.x-20; x<camera.x+w+20; x+=step){ ctx.lineTo(x, groundY(x)); }
+      ctx.lineTo(camera.x+w+20, h); ctx.closePath();
+      ctx.fillStyle = '#5a482f'; ctx.fill();
+      // tráva
+      ctx.beginPath();
+      for(let x=camera.x-20; x<camera.x+w+20; x+=step){ ctx.lineTo(x, groundY(x)-2); }
+      ctx.lineTo(camera.x+w+20, h); ctx.lineTo(camera.x-20, h); ctx.closePath();
+      ctx.fillStyle = '#276b2a'; ctx.fill();
+      ctx.restore();
+    }
+
+    function vignette(){
+      const w = canvas.width, h = canvas.height;
+      const rad = Math.max(w,h);
+      const g = ctx.createRadialGradient(w/2, h/2, rad*0.35, w/2, h/2, rad*0.85);
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.4)');
+      ctx.fillStyle = g; ctx.fillRect(0,0,w,h);
+    }
+
+    function drawSunMoon(){
+      const t = timeOfDay();
+      const w = canvas.width, h = canvas.height;
+      const cx = w/2, cy = h*0.9; const r = Math.max(w,h)*0.55;
+      const angle = 2*Math.PI*t - Math.PI;
+      const sx = cx + Math.cos(angle) * r;
+      const sy = cy + Math.sin(angle) * r;
+      const e = Math.cos(2*Math.PI*(t - 0.25));
+      const isNight = e < 0;
+      ctx.beginPath(); ctx.arc(sx, sy, 22, 0, Math.PI*2);
+      if(!isNight){
+        const g = ctx.createRadialGradient(sx,sy,2,sx,sy,32);
+        g.addColorStop(0,'#fff7a1'); g.addColorStop(1,'rgba(255,220,120,0.1)');
+        ctx.fillStyle=g; ctx.fill();
+      } else {
+        ctx.fillStyle = '#d0e6ff'; ctx.fill();
+      }
+    }
+
+    function lerpColor(a,b,t){
+      const ca = hexToRgb(a), cb = hexToRgb(b);
+      const r = Math.round(lerp(ca.r, cb.r, t));
+      const g = Math.round(lerp(ca.g, cb.g, t));
+      const bl = Math.round(lerp(ca.b, cb.b, t));
+      return `rgb(${r},${g},${bl})`;
+    }
+    function hexToRgb(hex){
+      const h = hex.replace('#','');
+      const bigint = parseInt(h, 16);
+      return { r: (bigint>>16)&255, g: (bigint>>8)&255, b: bigint&255 };
+    }
+
+    // ====== Dev tests ======
+    function runDevTests(){
+      const results = [];
+      const assert = (name, cond) => results.push({ name, ok: !!cond });
+      assert('clamp', clamp(5,0,3)===3 && clamp(-1,0,1)===0);
+      assert('lerp', Math.abs(lerp(0,10,0.3)-3) < 1e-9);
+      const a={x:0,y:0,w:10,h:10}, b={x:9,y:9,w:5,h:5};
+      assert('rectsIntersect symmetry', rectsIntersect(a,b) && rectsIntersect(b,a));
+      assert('rectsIntersect non-overlap', !rectsIntersect({x:0,y:0,w:10,h:10},{x:20,y:20,w:5,h:5}));
+      const tmp = new Entity(0,0,10,10); tmp.vx=0; tmp.vy=0; knockback(tmp,1,100);
+      assert('knockback right dir', tmp.vx>0 && tmp.vy<0);
+      const tmp2 = new Entity(0,0,10,10); tmp2.vx=0; tmp2.vy=0; knockback(tmp2,-1,50);
+      assert('knockback left dir', tmp2.vx<0 && tmp2.vy<0);
+      const c = lerpColor('#000000','#ffffff',0.5); assert('lerpColor format', /^rgb\(/.test(c));
+      // healthbar color thresholds
+      const color = (p)=> p>0.6? '#2ecc71' : (p>0.3? '#f39c12' : '#e74c3c');
+      assert('hpbar green', color(0.7)==='#2ecc71');
+      assert('hpbar orange', color(0.5)==='#f39c12');
+      assert('hpbar red', color(0.2)==='#e74c3c');
+      // nightStrength peak at midnight (0.75)
+      assert('nightStrength midnight≈0.7', Math.abs(nightStrength(0.75)-0.7) < 1e-9);
+      assert('trees generated', (function(){ generateTrees(); return TREES.length>0; })());
+      const pass = results.every(r=>r.ok);
+      console.table(results);
+      const badge = document.createElement('div');
+      badge.textContent = pass ? 'Tests passed' : 'Tests failed';
+      badge.style.cssText = 'position:fixed;bottom:8px;left:12px;padding:6px 10px;background:rgba(0,0,0,0.6);color:#fff;font:12px/1.2 system-ui;border-radius:6px;z-index:20;';
+      if(!pass) badge.style.background = 'rgba(128,0,0,.7)';
+      document.body.appendChild(badge);
+    }
+
+    // Samurai renderer (jednoduchý pixel‑art) + katana swing
+    function drawSamurai(ctx, x, y, w, h, face, attackAnim){
+      const sx = x, sy = y; ctx.save();
+      // tělo
+      ctx.fillStyle = '#4b183a'; // kalhoty
+      ctx.fillRect(sx, sy+h-18, w, 18);
+      ctx.fillStyle = '#6d1e4f'; // nohavice detail
+      ctx.fillRect(sx+2, sy+h-18, w-4, 6);
+      ctx.fillStyle = '#111'; // kabát
+      ctx.fillRect(sx-2, sy+10, w+4, 26);
+      ctx.fillStyle = '#cfa13c'; // opasek
+      ctx.fillRect(sx-2, sy+22, w+4, 4);
+      // hlava + klobouk
+      ctx.fillStyle = '#d8b48a'; ctx.fillRect(sx+6, sy, 16, 8);
+      ctx.fillStyle = '#b88b3c'; ctx.fillRect(sx-2, sy-4, w+8, 6); // šikmý klobouk
+      // nohy (kontrast)
+      ctx.fillStyle = '#220b1a'; ctx.fillRect(sx, sy+h-6, w, 6);
+      // katana – rotovaný tah
+      const handX = face>0 ? sx+w-2 : sx+2; const handY = sy+28;
+      const baseAngle = face>0 ? -Math.PI*0.55 : Math.PI*1.55; // výchozí
+      const swing = attackAnim>0 ? (attackAnim*1.2) : 0; // 0..1.2
+      const angle = baseAngle + (face>0?1:-1)*swing; // kývnutí
+      ctx.translate(handX, handY); ctx.rotate(angle);
+      ctx.strokeStyle = '#e6e6e6'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(26,0); ctx.stroke();
+      ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.moveTo(4,-2); ctx.lineTo(26,-2); ctx.stroke();
+      ctx.restore();
+    }
+
+    function triggerDeath(){
+      GAME.over = true; player.dead = true;
+      const k = document.getElementById('killsFinal'); if(k) k.textContent = String(KILLS);
+      const t = document.getElementById('treesFinal'); if(t) t.textContent = String(TREES_HARVESTED);
+      const a = document.getElementById('aliveFinal'); if(a) a.textContent = String(Math.floor(SURVIVE_TIME));
+      const units = Math.floor(SURVIVE_TIME/10);
+      const score = KILLS*2 + TREES_HARVESTED*3 + units*2;
+      const s = document.getElementById('finalScore'); if(s) s.textContent = String(score);
+      deathScreen.classList.add('show');
+    }
+    function respawn(){
+      player.dead = false; player.hp = player.maxHp; player.vx = player.vy = 0; player.x = 200; placePlayerOnGround();
+      for(let i=ENTITIES.length-1;i>=0;i--){ if(ENTITIES[i] instanceof Zombie) ENTITIES.splice(i,1); }
+      ZOMBIES.length = 0;
+      camera.x = clamp(player.x - canvas.width/2, 0, WORLD.width - canvas.width);
+      GAME.over = false; deathScreen.classList.remove('show');
+      KILLS = 0; killCountEl.textContent = '0'; TREES_HARVESTED = 0; treeCountEl.textContent = '0';
+      SURVIVE_TIME = 0; aliveEl.textContent = '0';
+    }
+
+    // Bezpečný handler (zastaví propagaci, nenechá sklouznout na canvas)
+    respawnBtn.addEventListener('click', (e)=>{ e.preventDefault(); e.stopPropagation(); console.log('[UI] Respawn click'); respawn(); });
+    // Delegovaný fallback (capture) – kdyby překrývaly prvky / shadow DOM
+    document.addEventListener('click', (e)=>{
+      if(!GAME.over) return;
+      const btn = e.target.closest && e.target.closest('#respawnBtn');
+      if(btn){ e.preventDefault(); e.stopPropagation(); console.log('[UI] Respawn delegated click'); respawn(); }
+    }, true);
+
+    // ====== Start hry ======
+    requestAnimationFrame(loop);
+    function startGame(){
+      if(GAME.started) return;
+      GAME.started = true;
+      startScreen.style.display = 'none';
+      ENTITIES = []; TREES = []; ZOMBIES.length = 0;
+      KILLS = 0; killCountEl.textContent = '0'; TREES_HARVESTED = 0; treeCountEl.textContent = '0';
+      SURVIVE_TIME = 0; aliveEl.textContent = '0';
+      player.dead = false; player.hp = player.maxHp; player.vx = player.vy = 0; player.x = 200;
+      ENTITIES.push(player);
+      generateTrees();
+      placePlayerOnGround();
+      camera.x = clamp(player.x - canvas.width/2, 0, WORLD.width - canvas.width);
+    }
+    startBtn.addEventListener('click', (e)=>{ e.preventDefault(); e.stopPropagation(); startGame(); });
+    // Spusť testy jednou po inicializaci (ne každé snímkování)
+    runDevTests();
+    console.log('[INIT] Game started');
+  })();
+  </script>
+</body>
+</html>
